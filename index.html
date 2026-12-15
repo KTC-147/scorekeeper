@@ -128,7 +128,7 @@ function render(){
   const t=T(),mcr=t.rule==='mcr',n=hands(),done=over(),h=Math.min(n,15),seat=mcr?SEATS[Math.floor(h/4)]:[0,1,2,3],dealer=seat[h%4];
   const tot=t.log.reduce((s,x)=>s.map((v,i)=>v+x.d[i]),[0,0,0,0]);
   $('date').value=D.date;$('date').disabled=!admin;$('pin').hidden=admin;
-  $('hdr').disabled=!admin;$('tempNote').hidden=!temp;$('tempBtn').setAttribute('aria-pressed',!!temp);
+  $('hdr').disabled=!admin;head_();$('tempNote').hidden=!temp;$('tempBtn').setAttribute('aria-pressed',!!temp);
   if(admin)[...$('sessions').children].slice(0,count()).forEach((b,i)=>{const w=el('span'),x=el('button',delArm===i+1?'Delete?':'×');x.setAttribute('aria-label','Delete session '+(i+1));x.onclick=()=>delSession(i+1);b.replaceWith(w);w.append(b,x)});
   $('adm').textContent=admin?'Logout':'Login';
   choices('sessions',[...Array(count()).keys()].map(i=>[i+1,sLabel(key(i+1))]).concat(admin?[[0,'+ New session']]:[]),temp?-1:D.sess||1,v=>{
@@ -140,7 +140,7 @@ function render(){
   choices('pays',[['split','Option 1: Split payout'],['all','Option 2: Pay-all']],t.pay,v=>{t.pay=v;store()});
   $('payBox').hidden=t.rule!=='hk';$('how').textContent=howText();$('how').hidden=mcr;
   [...$('tables').children].forEach((btn,i)=>{const x=day()[i];if(x&&(x.log.length||x.names.some((v,p)=>bare(v)!=='Player '+'ABCD'[p])))btn.className='busy'});
-  $('status').textContent=!mcr?'Hand '+(n+1):done?'Game over after 16 hands.':WINDS[Math.floor(h/4)]+' round, hand '+(n+1)+' of 16. Dealer: '+t.names[dealer]+'.';
+  $('status').textContent=!mcr?'Hand '+(n+1):done?'Game over after 16 hands.':'Round Wind: '+WINDS[Math.floor(h/4)]+' · Hand '+(n+1)+' of 16 · Dealer: '+t.names[dealer];
   $('seats').replaceChildren(...seat.map(i=>{
     const c=el('div',undefined,'tile'+(mcr&&i===dealer&&!done?' d':''));
     const inp=el('input');inp.value=bare(t.names[i]);inp.maxLength=20;inp.setAttribute('aria-label','Player name');
@@ -175,7 +175,7 @@ function render(){
   const tp=i=>{const first=order.findIndex(j=>tot[j]===tot[i]),c=tot.filter(v=>v===tot[i]).length;return +([4,2,1,0].slice(first,first+c).reduce((a,b)=>a+b)/c).toFixed(2)};
   table('rank',['Player','Score'].concat(mcr?['Table points']:[]),order.map(i=>[t.names[i],sign(tot[i])].concat(mcr?[t.log.length?tp(i):'-']:[])));
   const label={self:'Zimo',disc:'Hu',draw:'Draw',adj:'Adjustment',pen:'False win'};
-  table('hist',['Entry',...t.names],t.log.map((x,k)=>[(k+1)+'. '+label[x.type]+(x.p?' '+x.p:'')+(x.rw!==undefined?' ('+WINDS[x.rw][0]+' round, '+WINDS[x.sw][0]+' seat)':''),...x.d.map(sign)]));
+  table('hist',['Entry',...t.names],t.log.map((x,k)=>[(k+1)+'. '+label[x.type]+(x.p?' '+x.p:'')+(x.rw!==undefined?' ('+WINDS[x.rw][0]+' round'+(x.sw!==undefined?', '+WINDS[x.sw][0]+' seat':'')+')':''),...x.d.map(sign)]));
 }
 const sLabel=k=>{const[d,n]=k.split('#');return 'Session : '+d.slice(0,5)+(n?' ('+n+')':'')};
 const age=k=>{const[d,m,y]=k.split('#')[0].split('/').map(Number);return(new Date().setHours(0,0,0,0)-new Date(y,m-1,d))/864e5};
@@ -220,6 +220,7 @@ $('save').onclick=()=>{
   const based=!manual()&&(F.type==='self'||F.type==='disc');
   const t=T(),x={type:F.type,d,p:based?Number($('pts').value):0,rule:t.rule};
   if(based&&t.rule==='hk')Object.assign(x,{rw:t.rw,sw:F.sw});
+  if(t.rule==='mcr'&&x.type!=='adj'&&x.type!=='pen')x.rw=Math.min(3,Math.floor(hands()/4));
   t.log.push(x);
   clearForm();store();render();
 };
@@ -242,9 +243,9 @@ $('tvBtn').onclick=()=>{const tv=location.hash==='#tv';location.hash=tv?'':'tv';
   try{const p=tv?document.exitFullscreen():document.documentElement.requestFullscreen();p.catch(()=>{})}catch(e){}};
 window.addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 window.addEventListener('storage',e=>{if(e.key==='mj-lb'){load();render()}if(e.key===KEY&&e.newValue){try{D=JSON.parse(e.newValue);render()}catch(x){}}});
-let noHead=false;try{noHead=localStorage.getItem('mj-hide-header')==='1'}catch(e){}
-const head_=()=>{$('title').hidden=noHead;$('hdr').textContent=noHead?'Show header':'Hide header'};
-$('hdr').onclick=()=>{if(!admin)return;noHead=!noHead;try{localStorage.setItem('mj-hide-header',noHead?'1':'0')}catch(e){}head_()};
+let showHead=false;
+const head_=()=>{$('title').hidden=!(admin&&showHead);$('hdr').textContent=showHead?'Hide header':'Show header'};
+$('hdr').onclick=()=>{if(!admin)return;showHead=!showHead;head_()};
 $('tempBtn').onclick=()=>{temp=temp||NUMS.map(fresh);clearForm();render()};
 function delSession(c){
   if(!admin)return;
