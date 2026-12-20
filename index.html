@@ -57,7 +57,6 @@ body.tv th{white-space:normal}
 <div id="discBox"><p>Who discarded?</p><div class="row four" id="discs"></div></div>
 <p id="minNote" hidden>Minimum winning hand points<br>Beginner: 3 points<br>Intermediate: 4 points<br><em>Or based on your table agreement.</em></p>
 <div id="ptsBox"><p id="ptsLabel"></p><div class="row"><input class="num" id="pts" type="number" inputmode="numeric" aria-label="Base point"></div></div>
-<div id="hkBox" class="row"><label>Round wind <select class="num" id="rw"></select></label><label>Winner’s seat wind <select class="num" id="sw"></select></label></div>
 <div id="manBox"><p>Points for each player (must add up to 0)</p><div class="seats" id="man"></div></div>
 <p id="preview"></p>
 <button class="go" id="save">Save</button>
@@ -166,13 +165,12 @@ function render(){
   $('man').replaceChildren(...t.names.map((name,i)=>{const l=el('label',name+' '),x=el('input',undefined,'num');x.type='number';x.value=F.man[i];x.oninput=()=>{F.man[i]=x.value;preview()};l.append(x);return l}));
   $('save').disabled=done&&F.type!=='adj'&&F.type!=='pen';
   const lk=wasLocked=locked();$('lockNote').hidden=!lk;if(lk)$('save').disabled=true;
-  [$('undo'),$('reset'),$('rw'),...$('rules').children,...$('pays').children].forEach(b=>b.disabled=lk);
+  [$('undo'),$('reset'),...$('rules').children,...$('pays').children].forEach(b=>b.disabled=lk);
   preview();
   $('rotBox').hidden=!mcr;
   table('rot',['Player',...WINDS.map(w=>w+' round')],t.names.map((name,p)=>[name,...SEATS.map(q=>'ESWN'[q.indexOf(p)])]));
   if(mcr&&!done)[...$('rot').rows].forEach(row=>row.cells[Math.floor(h/4)+1].className='on');
-  $('hkBox').hidden=t.rule!=='hk'||!scoring;$('minNote').hidden=t.rule!=='hk';
-  for(const[id,cur]of[['rw',t.rw],['sw',F.sw]]){$(id).replaceChildren(...WINDS.map((w,i)=>{const o=el('option',w);o.value=i;return o}));$(id).value=cur}
+  $('minNote').hidden=t.rule!=='hk';
   leaderboard();
   const order=[0,1,2,3].sort((a,b)=>tot[b]-tot[a]);
   const tp=i=>{const first=order.findIndex(j=>tot[j]===tot[i]),c=tot.filter(v=>v===tot[i]).length;return +([4,2,1,0].slice(first,first+c).reduce((a,b)=>a+b)/c).toFixed(2)};
@@ -194,18 +192,24 @@ function leaderboard(){
     g.log.filter(x=>lbRule==='all'||x.rule===lbRule).forEach(x=>{
       const hand=x.type!=='adj'&&x.type!=='pen',w=(x.type==='self'||x.type==='disc')&&x.d.filter(v=>v>0).length===1?x.d.findIndex(v=>v>0):-1,low=Math.min(...x.d),f=x.type==='disc'&&x.d.filter(v=>v===low).length===1?x.d.indexOf(low):-1;
       g.names.forEach((name,i)=>{
-        const p=P[name]||(P[name]={name,score:0,hands:0,wins:0,zimo:0,streak:0,high:0,feed:0,draw:0});
+        const kk=lbRule==='all'?name+'|'+x.rule:name,p=P[kk]||(P[kk]={name,rule:x.rule,score:0,hands:0,wins:0,zimo:0,streak:0,high:0,feed:0,draw:0,tp:0});
         p.score+=x.d[i];if(!hand)return;p.hands++;if(x.type==='draw')p.draw++;if(i===f)p.feed++;
         if(i===w){p.wins++;if(x.type==='self')p.zimo++;run[i]++;p.streak=Math.max(p.streak,run[i]);p.high=Math.max(p.high,x.p)}else run[i]=0;
       });
     });
+    if(lbRule==='mcr'){const ent=g.log.filter(x=>x.rule==='mcr');if(ent.length){
+      const tot=[0,0,0,0];ent.forEach(x=>x.d.forEach((v,i)=>tot[i]+=v));
+      g.names.forEach((name,i)=>{const first=tot.filter(u=>u>tot[i]).length,c=tot.filter(u=>u===tot[i]).length;
+        P[name].tp+=[4,2,1,0].slice(first,first+c).reduce((a,b)=>a+b)/c})}}
   }));
   const L=Object.values(P);L.forEach(p=>p.rate=p.hands?p.wins/p.hands:0);
   L.sort((a,b)=>b[lbSort]-a[lbSort]||b.score-a.score);
   $('lbNote').textContent=L.length?temp?'Temporary session, not saved.':'All tables, '+sLabel(s||cur)+' only.':'No '+{mcr:'MCR ',hk:'HK18 ',other:'Other ',all:''}[lbRule]+'hands recorded for '+sLabel(s||cur)+' yet.';
   choices('lbRule',[['mcr','MCR'],['hk','HK18'],['other','Other'],['all','All']],lbRule,v=>{lbRule=v;keep()});
   choices('lbSort',[['score','End score'],['rate','Win rate'],['zimo','Zimo'],['streak','Win streak'],['high','Highest Hand Score']],lbSort,v=>{lbSort=v;keep()});
-  const head=['Player Name','Hands','End Score','Win Rate','Zimo','Feed','Draw','Win Streak','Highest Hand Score'],rows=L.map((p,i)=>[(i+1)+'. '+p.name,p.hands,sign(p.score),Math.round(p.rate*100)+'%',p.zimo,p.feed,p.draw,p.streak,p.high||'-']);
+  const head=['Player Name','Hands','End Score','Win Rate','Total Wins','Zimo','Feed','Draw','Win Streak','Highest Hand Score'],rows=L.map((p,i)=>[(i+1)+'. '+p.name,p.hands,sign(p.score),Math.round(p.rate*100)+'%',p.wins,p.zimo,p.feed,p.draw,p.streak,p.high||'-']);
+  if(lbRule==='mcr'){head.push('Total Table Point');rows.forEach((r,k)=>r.push(+L[k].tp.toFixed(2)))}
+  if(lbRule==='all'){head.splice(1,0,'Rules');rows.forEach((r,k)=>r.splice(1,0,{mcr:'MCR',hk:'HK18',other:'Other'}[L[k].rule]))}
   const tv=location.hash==='#tv',half=tv&&rows.length>14?Math.ceil(rows.length/2):rows.length;
   document.body.className=tv?'tv':'';$('tvBtn').textContent=tv?'Exit TV view':'TV view';
   $('lbTitle').textContent=tv?(temp?'Temporary session':sLabel(s||cur)):'LEADERBOARD';
@@ -223,7 +227,6 @@ $('save').onclick=()=>{
   if(!d){$('msg').textContent=manual()?'Enter points that add up to 0.':F.win===null?'Choose a player first.':F.type==='disc'&&F.disc===null?'Choose who discarded.':'Enter a base point of at least '+(T().rule==='mcr'?8:1)+'.';return}
   const based=!manual()&&(F.type==='self'||F.type==='disc');
   const t=T(),x={type:F.type,d,p:based?Number($('pts').value):0,rule:t.rule};
-  if(based&&t.rule==='hk')Object.assign(x,{rw:t.rw,sw:F.sw});
   if(t.rule==='mcr'&&x.type!=='adj'&&x.type!=='pen')x.rw=Math.min(3,Math.floor(hands()/4));
   t.log.push(x);
   clearForm();store();render();
@@ -234,8 +237,6 @@ $('reset').onclick=()=>{
   if(!armed){armed=true;$('reset').textContent='Tap again to clear';setTimeout(()=>{armed=false;$('reset').textContent='Clear this game'},3000);return}
   armed=false;$('reset').textContent='Clear this game';T().log=[];clearForm();store();render();
 };
-$('rw').onchange=()=>{if(locked()){render();return}T().rw=Number($('rw').value);store()};
-$('sw').onchange=()=>F.sw=Number($('sw').value);
 $('date').onchange=()=>{const v=$('date').value.trim(),m=v.match(/^(\d\d)\/(\d\d)\/(\d{4})$/),d=m&&new Date(+m[3],m[2]-1,+m[1]);
   if(!d||d.getDate()!==+m[1]||d.getMonth()!==m[2]-1){$('date').value=D.date;$('msg').textContent='Enter the date as DD/MM/YYYY.';$('msg').scrollIntoView({block:'center'});return}
   D.date=v;D.sess=1;temp=null;lbSess=0;keep();clearForm();store();render()};
