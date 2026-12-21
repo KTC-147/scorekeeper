@@ -74,7 +74,7 @@ const KEY='mj-score-v3',WINDS=['East','South','West','North'],NUMS=[1,2,3,4,5,6,
 const SEATS=[[0,1,2,3],[1,0,3,2],[2,3,1,0],[3,2,0,1]];
 const fresh=n=>({rule:'mcr',pay:'split',rw:0,names:['A','B','C','D'].map(x=>'T'+n+' Player '+x),log:[],past:[]});
 const pad=n=>String(n).padStart(2,'0'),now=new Date(),today=pad(now.getDate())+'/'+pad(now.getMonth()+1)+'/'+now.getFullYear();
-let D={cur:0,date:today,days:{}},F,armed=false,lbRule='mcr',lbSort='score',lbSess=0,admin=false,dl=false,temp=null,tempAt=0,delArm=false;
+let D={cur:0,date:today,days:{}},F,armed=false,lbRule='mcr',lbSort='score',lbSess=0,admin=false,dl=false,adder=false,temp=null,tempAt=0,delArm=false;
 const PIN='191919',PIN2='123456';
 const key=n=>n>1?D.date+'#'+n:D.date;
 const day=()=>temp||D.days[key(D.sess||1)]||(D.days[key(D.sess||1)]=NUMS.map(fresh));
@@ -136,15 +136,15 @@ function render(){
   expireTemp();T();
   const t=T(),mcr=t.rule==='mcr',n=hands(),done=over(),h=Math.min(n,15),seat=mcr?SEATS[Math.floor(h/4)]:[0,1,2,3],dealer=seat[h%4];
   const tot=t.log.reduce((s,x)=>s.map((v,i)=>v+x.d[i]),[0,0,0,0]);
-  $('date').value=D.date;$('date').disabled=!admin;$('pin').hidden=admin||dl;
-  $('hdr').disabled=!admin;head_();$('venue').value=V()[key(D.sess||1)]||'';$('venue').disabled=!admin||!!temp;$('delAll').hidden=!admin;$('dlBtn').hidden=!dl;$('tempNote').hidden=!temp;if(temp){const e=new Date(tempAt+DAY);$('tempNote').textContent='Temporary session (guest mode): kept on this device only and deleted automatically after 24 hours (until '+pad(e.getDate())+'/'+pad(e.getMonth()+1)+' '+pad(e.getHours())+':'+pad(e.getMinutes())+').'}$('tempBtn').setAttribute('aria-pressed',!!temp);
-  $('adm').textContent=admin||dl?'Logout':'Login';
-  choices('sessions',[...Array(count()).keys()].map(i=>[i+1,sLabel(key(i+1))]).concat(admin?[[0,'+ New session']]:[]),temp?-1:D.sess||1,v=>{
+  $('date').value=D.date;$('date').disabled=!(admin||adder);$('pin').hidden=admin||dl||adder;
+  $('hdr').disabled=!admin;head_();$('venue').value=V()[key(D.sess||1)]||'';$('venue').disabled=!(admin||adder)||!!temp;$('delAll').hidden=!admin;$('dlBtn').hidden=!dl;$('tempNote').hidden=!temp;if(temp){const e=new Date(tempAt+DAY);$('tempNote').textContent='Temporary session (guest mode): kept on this device only and deleted automatically after 24 hours (until '+pad(e.getDate())+'/'+pad(e.getMonth()+1)+' '+pad(e.getHours())+':'+pad(e.getMinutes())+').'}$('tempBtn').setAttribute('aria-pressed',!!temp);
+  $('adm').textContent=admin||dl||adder?'Logout':'Login';
+  choices('sessions',[...Array(count()).keys()].map(i=>[i+1,sLabel(key(i+1))]).concat(admin||adder?[[0,'+ New session']]:[]),temp?-1:D.sess||1,v=>{
     temp=null;
     if(v)D.sess=v;else{const old=day(),n=count()+1;D.sess=n;D.days[key(n)]=old.map((o,i)=>({...fresh((i+1)),rule:o.rule,pay:o.pay,names:[...o.names]}))}
     lbSess=0;keep();clearForm();store()});
   if(admin)[...$('sessions').children].slice(0,count()).forEach((b,i)=>{const w=el('span'),x=el('button',delArm===i+1?'Delete?':'×');x.setAttribute('aria-label','Delete session '+(i+1));x.onclick=()=>delSession(i+1);b.replaceWith(w);w.append(b,x)});
-  choices('tables',day().map((_,i)=>[i,'Table '+(i+1)]).concat(admin||temp?[[-1,'+ Add Table']]:[]),D.cur,v=>{if(v<0){day().push(fresh(day().length+1));v=day().length-1}D.cur=v;clearForm();store()});
+  choices('tables',day().map((_,i)=>[i,'Table '+(i+1)]).concat(admin||adder||temp?[[-1,'+ Add Table']]:[]),D.cur,v=>{if(v<0){if(locked())return;day().push(fresh(day().length+1));v=day().length-1}D.cur=v;clearForm();store()});
   choices('rules',[['mcr','MCR'],['hk','HK18'],['other','Other']],t.rule,v=>{t.rule=v;clearForm();store()});
   choices('pays',[['split','Option 1: Split payout'],['all','Option 2: Pay-all']],t.pay,v=>{t.pay=v;store()});
   $('payBox').hidden=t.rule!=='hk';$('how').textContent=howText();$('how').hidden=mcr;
@@ -245,12 +245,12 @@ $('reset').onclick=()=>{
   if(!armed){armed=true;$('reset').textContent='Tap again to clear';setTimeout(()=>{armed=false;$('reset').textContent='Clear this game'},3000);return}
   armed=false;$('reset').textContent='Clear this game';T().log=[];clearForm();store();render();
 };
-$('date').onchange=()=>{const v=$('date').value.trim(),m=v.match(/^(\d\d)\/(\d\d)\/(\d{4})$/),d=m&&new Date(+m[3],m[2]-1,+m[1]);
+$('date').onchange=()=>{if(!(admin||adder)){$('date').value=D.date;return}const v=$('date').value.trim(),m=v.match(/^(\d\d)\/(\d\d)\/(\d{4})$/),d=m&&new Date(+m[3],m[2]-1,+m[1]);
   if(!d||d.getDate()!==+m[1]||d.getMonth()!==m[2]-1){$('date').value=D.date;$('msg').textContent='Enter the date as DD/MM/YYYY.';$('msg').scrollIntoView({block:'center'});return}
   D.date=v;D.sess=1;temp=null;lbSess=0;keep();clearForm();store();render()};
 $('adm').onclick=()=>{const v=$('pin').value;let m='';
-  if(admin||dl)admin=dl=false;
-  else if(v===PIN)admin=dl=true;else if(v===PIN2)dl=true;else m='Wrong PIN.';
+  if(admin||dl||adder)admin=dl=adder=false;
+  else if(v===PIN)adder=true;else if(v===PIN2)admin=dl=adder=true;else m='Wrong PIN.';
   $('pin').value='';$('admMsg').textContent=m;render()};
 $('tvBtn').onclick=()=>{const tv=location.hash==='#tv';location.hash=tv?'':'tv';
   try{const p=tv?document.exitFullscreen():document.documentElement.requestFullscreen();p.catch(()=>{})}catch(e){}};
@@ -284,7 +284,7 @@ function delSession(c){
   for(let i=c;i<max;i++){D.days[key(i)]=D.days[key(i+1)];V()[key(i)]=V()[key(i+1)]}delete D.days[key(max)];delete V()[key(max)];
   if(c<cur||(c===cur&&cur===max))cur--;
   D.sess=Math.max(1,cur);lbSess=0;keep();clearForm();render();store()}
-$('venue').onchange=()=>{if(!admin||temp){render();return}const v=$('venue').value.trim(),k=key(D.sess||1);if(v)V()[k]=v;else delete V()[k];store();render()};
+$('venue').onchange=()=>{if(!(admin||adder)||temp){render();return}const v=$('venue').value.trim(),k=key(D.sess||1);if(v)V()[k]=v;else delete V()[k];store();render()};
 let allArm=false;
 $('delAll').onclick=()=>{if(!admin)return;
   if(!allArm){allArm=true;$('delAll').textContent='Tap again to delete ALL sessions';setTimeout(()=>{allArm=false;$('delAll').textContent='Delete ALL sessions'},3000);return}
